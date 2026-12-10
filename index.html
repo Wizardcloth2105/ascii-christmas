@@ -57,6 +57,7 @@
 <div id="hint">drag to spin · scroll to zoom · double-click to replay<br><span id="hint2"></span></div>
 <div class="grp" id="mute"><button id="muteBtn" aria-pressed="false" aria-label="Mute music" title="Mute / unmute (M)">&#128266;</button></div>
 <div class="grp" id="tools" role="group" aria-label="Tools">
+  <button id="cardBtn" aria-expanded="false" aria-controls="cardPanel" title="Make a card (C)">&#9993; Card</button>
   <button id="setBtn" aria-expanded="false" aria-controls="setPanel" title="Settings (S)">&#9881; Settings</button>
 </div>
 <div class="panel" id="setPanel" role="dialog" aria-label="Settings">
@@ -66,6 +67,12 @@
   <label for="sGlow">Glow <span id="vGlow"></span></label><input type="range" id="sGlow" min="0" max="1.5" step="0.05">
   <div class="acts"><button id="sReset">Reset</button><button class="pri" id="sDone">Done</button></div>
   <small>Saved on this device.</small>
+</div>
+<div class="panel" id="cardPanel" role="dialog" aria-label="Make a card">
+  <h2>Make a Christmas card</h2>
+  <label for="cName">Who is it for?</label><input type="text" id="cName" maxlength="30" placeholder="e.g. Grandma" autocomplete="off">
+  <div class="acts"><button id="cPreview">Preview</button><button class="pri" id="cCopy">Copy link</button></div>
+  <small id="cMsg">The tree spells out their name, and the link opens with your current scene and theme.</small>
 </div>
 <div id="ui">
   <div class="row"><div class="grp" id="scenes" role="group" aria-label="Scene"></div></div>
@@ -784,7 +791,7 @@
   let SET = { ...DEF };
   try { Object.assign(SET, JSON.parse(localStorage.getItem('asciiTreeSettings') || '{}')); } catch (e) {}
   const $ = id => document.getElementById(id);
-  const setPanel = $('setPanel'), setBtn = $('setBtn');
+  const setPanel = $('setPanel'), cardPanel = $('cardPanel'), setBtn = $('setBtn'), cardBtn = $('cardBtn');
   function applySettings(save = true) {
     $('sSpin').value = SET.spin; $('sSnow').value = SET.snow; $('sGlow').value = SET.glow;
     $('vSpin').textContent = SET.spin.toFixed(1) + '×'; $('vSnow').textContent = Math.round(SET.snow * 100) + '%'; $('vGlow').textContent = Math.round(SET.glow * 100) + '%';
@@ -795,14 +802,33 @@
     $(id).addEventListener('input', e => { SET[key] = parseFloat(e.target.value); applySettings(); });
   $('sReset').addEventListener('click', () => { SET = { ...DEF }; applySettings(); });
   function openPanel(p) {
-    for (const [panel, btn] of [[setPanel, setBtn]]) {
+    for (const [panel, btn] of [[setPanel, setBtn], [cardPanel, cardBtn]]) {
       const on = panel === p && !panel.classList.contains('open');
       panel.classList.toggle('open', on); btn.setAttribute('aria-expanded', on); btn.setAttribute('aria-pressed', on);
     }
   }
   setBtn.addEventListener('click', () => openPanel(setPanel));
+  cardBtn.addEventListener('click', () => { openPanel(cardPanel); if (cardPanel.classList.contains('open')) $('cName').focus(); });
   $('sDone').addEventListener('click', () => openPanel(null));
   applySettings(false);
+
+  // =====================================================================
+  //  NEW FEATURE 2: card maker (type a name, preview it, copy a share link)
+  // =====================================================================
+  $('cName').value = toName;
+  function cardURL() {
+    const name = $('cName').value.trim().replace(/[^A-Za-z0-9 ]+/g, '').slice(0, 30);
+    const parts = [sceneKey, themeKey]; if (sceneKey === 'clock' && matKey !== 'mclock') parts.push(matKey);
+    if (name) parts.push(name.replace(/ +/g, '-'));
+    return location.origin + location.pathname + '#' + parts.join('--');
+  }
+  $('cPreview').addEventListener('click', () => { location.href = cardURL(); location.reload(); });
+  $('cCopy').addEventListener('click', async () => {
+    const url = cardURL(), msg = $('cMsg');
+    try { await navigator.clipboard.writeText(url); msg.textContent = 'Link copied! Send it to anyone.'; }
+    catch (e) { msg.textContent = url; }
+  });
+  $('cName').addEventListener('keydown', e => { if (e.key === 'Enter') $('cPreview').click(); });
 
   // =====================================================================
   //  input
@@ -829,6 +855,7 @@
     if (e.key === 'r') replay();
     if (e.key === 'm') muteBtn.click();
     if (e.key === 's') setBtn.click();
+    if (e.key === 'c') cardBtn.click();
     if (e.key === 'Escape') openPanel(null);
     if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { const j = S_ORDER.indexOf(sceneKey); setScene(S_ORDER[(j + (e.key === 'ArrowRight' ? 1 : S_ORDER.length - 1)) % S_ORDER.length]); }
   });
