@@ -31,6 +31,20 @@
   .sw{width:9px;height:9px;border-radius:50%;display:inline-block}
   #mute{position:fixed;right:12px;top:12px;font:13px "JetBrains Mono",ui-monospace,Menlo,monospace}
   #mute button{min-width:44px;min-height:40px;justify-content:center;font-size:16px}
+  #tools{position:fixed;right:66px;top:12px;font:13px "JetBrains Mono",ui-monospace,Menlo,monospace}
+  #tools button{min-height:40px;font-size:13px}
+  .panel{position:fixed;right:12px;top:62px;width:min(300px,calc(100vw - 24px));padding:14px 14px 12px;border-radius:14px;
+    background:rgba(10,12,18,.82);border:1px solid rgba(255,255,255,.1);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);
+    font:12px "JetBrains Mono",ui-monospace,Menlo,monospace;color:#c9ccd6;cursor:default;display:none}
+  .panel.open{display:block}
+  .panel h2{margin:0 0 10px;font-size:13px;color:#fff;font-weight:700}
+  .panel label{display:flex;justify-content:space-between;align-items:center;gap:10px;margin:10px 0 4px}
+  .panel input[type=range]{width:100%;accent-color:var(--accent,#ffc53d)}
+  .panel input[type=text]{width:100%;box-sizing:border-box;font:inherit;color:#fff;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.15);border-radius:8px;padding:8px}
+  .panel .acts{display:flex;gap:6px;margin-top:12px}
+  .panel .acts button{flex:1;appearance:none;border:0;font:inherit;min-height:34px;border-radius:9px;cursor:pointer;background:rgba(255,255,255,.08);color:#c9ccd6}
+  .panel .acts button.pri{background:var(--accent,#ffc53d);color:#111}
+  .panel small{display:block;color:#7a8090;margin-top:8px;line-height:1.45}
   @media (max-width:600px){#hint{display:none}.grp button{padding:0 8px;min-height:32px}}
 </style>
 </head>
@@ -42,6 +56,17 @@
 <div id="scan"></div>
 <div id="hint">drag to spin · scroll to zoom · double-click to replay<br><span id="hint2"></span></div>
 <div class="grp" id="mute"><button id="muteBtn" aria-pressed="false" aria-label="Mute music" title="Mute / unmute (M)">&#128266;</button></div>
+<div class="grp" id="tools" role="group" aria-label="Tools">
+  <button id="setBtn" aria-expanded="false" aria-controls="setPanel" title="Settings (S)">&#9881; Settings</button>
+</div>
+<div class="panel" id="setPanel" role="dialog" aria-label="Settings">
+  <h2>Settings</h2>
+  <label for="sSpin">Spin speed <span id="vSpin"></span></label><input type="range" id="sSpin" min="0" max="3" step="0.1">
+  <label for="sSnow">Snowfall <span id="vSnow"></span></label><input type="range" id="sSnow" min="0" max="1" step="0.05">
+  <label for="sGlow">Glow <span id="vGlow"></span></label><input type="range" id="sGlow" min="0" max="1.5" step="0.05">
+  <div class="acts"><button id="sReset">Reset</button><button class="pri" id="sDone">Done</button></div>
+  <small>Saved on this device.</small>
+</div>
 <div id="ui">
   <div class="row"><div class="grp" id="scenes" role="group" aria-label="Scene"></div></div>
   <div class="row"><div class="grp" id="mats" role="group" aria-label="Floor"></div></div>
@@ -362,11 +387,11 @@
 
     snow = [];
     if (SC.ground === 'globe') {
-      for (let i = 0; i < 520; i++) snow.push({ r: Math.sqrt(Math.random()) * 2.1, a: Math.random() * TAU, y: rnd(0.1, 3.8), v: rnd(0.08, 0.25), b: rnd(0.5, 1), p: Math.random() * TAU });
+      for (let i = 0; i < 520; i++) snow.push({ k: Math.random(), r: Math.sqrt(Math.random()) * 2.1, a: Math.random() * TAU, y: rnd(0.1, 3.8), v: rnd(0.08, 0.25), b: rnd(0.5, 1), p: Math.random() * TAU });
     } else {
       const S = SC.snowSpan;
       for (let i = 0, n = Math.round(760 * Math.min(1.25, (S / 3.8) ** 2)); i < n; i++)
-        snow.push({ x: rnd(-S, S), y: rnd(0, 6), z: rnd(-S, S), v: rnd(0.12, 0.45), p: Math.random() * TAU, b: rnd(0.4, 1) });
+        snow.push({ k: Math.random(), x: rnd(-S, S), y: rnd(0, 6), z: rnd(-S, S), v: rnd(0.12, 0.45), p: Math.random() * TAU, b: rnd(0.4, 1) });
     }
   }
 
@@ -753,13 +778,40 @@
   }
 
   // =====================================================================
+  //  NEW FEATURE 1: settings panel (spin speed, snowfall, glow), saved in localStorage
+  // =====================================================================
+  const DEF = { spin: 1, snow: 1, glow: 1 };
+  let SET = { ...DEF };
+  try { Object.assign(SET, JSON.parse(localStorage.getItem('asciiTreeSettings') || '{}')); } catch (e) {}
+  const $ = id => document.getElementById(id);
+  const setPanel = $('setPanel'), setBtn = $('setBtn');
+  function applySettings(save = true) {
+    $('sSpin').value = SET.spin; $('sSnow').value = SET.snow; $('sGlow').value = SET.glow;
+    $('vSpin').textContent = SET.spin.toFixed(1) + '×'; $('vSnow').textContent = Math.round(SET.snow * 100) + '%'; $('vGlow').textContent = Math.round(SET.glow * 100) + '%';
+    g1.style.opacity = (0.8 * SET.glow).toFixed(2); g2.style.opacity = (0.6 * SET.glow).toFixed(2);
+    if (save) try { localStorage.setItem('asciiTreeSettings', JSON.stringify(SET)); } catch (e) {}
+  }
+  for (const [id, key] of [['sSpin', 'spin'], ['sSnow', 'snow'], ['sGlow', 'glow']])
+    $(id).addEventListener('input', e => { SET[key] = parseFloat(e.target.value); applySettings(); });
+  $('sReset').addEventListener('click', () => { SET = { ...DEF }; applySettings(); });
+  function openPanel(p) {
+    for (const [panel, btn] of [[setPanel, setBtn]]) {
+      const on = panel === p && !panel.classList.contains('open');
+      panel.classList.toggle('open', on); btn.setAttribute('aria-expanded', on); btn.setAttribute('aria-pressed', on);
+    }
+  }
+  setBtn.addEventListener('click', () => openPanel(setPanel));
+  $('sDone').addEventListener('click', () => openPanel(null));
+  applySettings(false);
+
+  // =====================================================================
   //  input
   // =====================================================================
   const ui = document.getElementById('ui'), hint = document.getElementById('hint');
   let dragging = false, lastX = 0, lastT = 0, downX = 0, downY = 0, idleTimer = 0, shake = 0;
   const wake = () => { ui.classList.remove('idle'); clearTimeout(idleTimer); idleTimer = setTimeout(() => ui.classList.add('idle'), 3500); };
   wake(); addEventListener('pointermove', wake);
-  const inUI = e => e.target.closest && e.target.closest('#ui,#mute');
+  const inUI = e => e.target.closest && e.target.closest('#ui,#mute,#tools,.panel');
   addEventListener('pointerdown', e => { if (inUI(e)) return;
     dragging = true; lastX = downX = e.clientX; downY = e.clientY; lastT = performance.now(); document.body.classList.add('drag'); });
   addEventListener('pointermove', e => { if (!dragging) return;
@@ -773,8 +825,11 @@
   addEventListener('dblclick', e => { if (!inUI(e)) replay(); });
   addEventListener('keydown', e => {
     const i = '12345'.indexOf(e.key); if (i >= 0) applyTheme(T_ORDER[i]);
+    if (e.target.closest && e.target.closest('input')) return;
     if (e.key === 'r') replay();
     if (e.key === 'm') muteBtn.click();
+    if (e.key === 's') setBtn.click();
+    if (e.key === 'Escape') openPanel(null);
     if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { const j = S_ORDER.indexOf(sceneKey); setScene(S_ORDER[(j + (e.key === 'ArrowRight' ? 1 : S_ORDER.length - 1)) % S_ORDER.length]); }
   });
 
@@ -823,7 +878,7 @@
       dist += idle * ((0.55 * Math.sin(T * 0.13) - 2.3 * push) * restDist / 7.6 + zoom);
       cyT += idle * (0.1 * Math.sin(T * 0.17) + 1.2 * push * TH / 3.05);
     }
-    if (!dragging) { yaw += (0.2 + spinVel) * dt; spinVel *= Math.pow(0.08, dt); }
+    if (!dragging) { yaw += (0.2 * SET.spin + spinVel) * dt; spinVel *= Math.pow(0.08, dt); }
     camPitch = pitch; camDist = Math.max(3.0, dist); camCY = cyT; F = Fbase;
     yawTot = yaw + yAdd;
     cy_ = Math.cos(yawTot); sy_ = Math.sin(yawTot); cp = Math.cos(camPitch); sp = Math.sin(camPitch);
@@ -1127,7 +1182,7 @@
         if (f.r > lim) f.r = lim;
         if (f.y < 0.12) { f.y = 0.12; if (shake < 0.1 && Math.random() < dt * 0.4) { f.y = rnd(3.2, 3.85); f.r = Math.sqrt(Math.random()) * 1.2; } }
         if (f.y > 3.9) f.y = 3.9;
-        if (snowA <= 0) continue;
+        if (snowA <= 0 || f.k > SET.snow) continue;
         project(Math.cos(f.a) * f.r, f.y, Math.sin(f.a) * f.r);
         const near = clamp((camDist + 2 - P[2]) / 4);
         put(P[0], P[1], P[2], f.y < 0.15 ? 46 : near > 0.6 ? 42 : near > 0.3 ? 43 : 46, lvl(WH, f.b * (0.4 + 0.55 * near) * snowA));
@@ -1137,7 +1192,7 @@
       for (const f of snow) {
         f.y -= f.v * dt; f.x += Math.sin(T * 0.7 + f.p) * 0.07 * dt; f.z += Math.cos(T * 0.5 + f.p) * 0.04 * dt;
         if (f.y < 0) { f.y = 6; f.x = rnd(-S, S); f.z = rnd(-S, S); }
-        if (snowA <= 0) continue;
+        if (snowA <= 0 || f.k > SET.snow) continue;
         project(f.x, f.y, f.z);
         const near = clamp((camDist + 3 - P[2]) / 6);
         put(P[0], P[1], P[2], near > 0.75 ? 42 : near > 0.45 ? 43 : near > 0.25 ? 39 : 46, lvl(WH, f.b * (0.35 + 0.6 * near) * snowA));
